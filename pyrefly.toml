@@ -1,0 +1,6 @@
+# Pyrefly type-checker configuration.
+# Point the analyzer at the project virtualenv so imports like
+# `binance.client` resolve, and treat this folder as the import root
+# so `bot` package imports resolve too.
+python-interpreter = ".venv/Scripts/python.exe"
+search-path = ["."]
