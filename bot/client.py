@@ -1,5 +1,6 @@
 """Wrapper around the python-binance client for the Futures Testnet."""
 
+import requests
 from binance.client import Client
 from binance.exceptions import BinanceAPIException, BinanceRequestException
 
@@ -19,7 +20,7 @@ class BinanceClient:
             
             self._client = Client(config.api_key, config.api_secret, demo=True)
             logger.info("Binance client initialized successfully")
-        except (BinanceAPIException, BinanceRequestException) as error:
+        except (BinanceAPIException, BinanceRequestException, requests.exceptions.RequestException) as error:
             logger.error("Failed to initialize Binance client: %s", error)
             raise BinanceClientError("Could not initialize Binance client") from error
 
@@ -30,7 +31,7 @@ class BinanceClient:
             self._client.futures_ping()
             logger.info("Ping successful: Binance Futures Testnet is reachable")
             return True
-        except (BinanceAPIException, BinanceRequestException) as error:
+        except (BinanceAPIException, BinanceRequestException, requests.exceptions.RequestException) as error:
             logger.error("Ping failed: %s", error)
             raise BinanceClientError("Unable to reach Binance Futures Testnet") from error
 
@@ -40,7 +41,7 @@ class BinanceClient:
         try:
             response = self._client.futures_time()
             return response["serverTime"]
-        except (BinanceAPIException, BinanceRequestException) as error:
+        except (BinanceAPIException, BinanceRequestException, requests.exceptions.RequestException) as error:
             logger.error("Failed to fetch server time: %s", error)
             raise BinanceClientError("Could not fetch Binance server time") from error
 

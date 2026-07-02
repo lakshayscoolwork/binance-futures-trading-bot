@@ -1,45 +1,51 @@
-# Binance Futures Testnet Trading Bot
+# Binance Futures Trading Bot
 
-A command-line trading bot for the Binance USDⓈ-M Futures **Testnet**. It places
-MARKET and LIMIT orders, validates input before anything hits the network, and
-prints clean, readable output. Built as a small, focused CLI rather than a
-framework — easy to read, easy to extend.
+A small command-line bot that places MARKET and LIMIT orders on the Binance USDⓈ-M
+Futures **Demo Trading** environment. I built it for an internship assignment, so
+the goal was clean, readable code rather than a large feature set.
 
-> Runs against the Binance Futures **Testnet** only. No real funds are involved.
+It validates your input, sends the order through the Binance SDK, prints a tidy
+summary, and logs every request and response so you can see exactly what happened.
+
+> ⚠️ This talks to Binance **Demo Trading** only. No real money is involved.
 
 ## Demo
 
 ![Demo](docs/demo.gif)
 
-<!-- Replace docs/demo.gif with a recording of `doctor` and an `order` run. -->
+<!-- Recording of `doctor` followed by a market and limit order. -->
 
 ## Features
 
-- Place **MARKET** and **LIMIT** orders on Binance Futures Testnet
-- Input validation up front (symbol, side, type, quantity, price) with clear errors
-- `doctor` command to verify credentials and connectivity before trading
-- Structured REQUEST / RESPONSE logs with execution time, written to console and file
-- Rich terminal output — panels, tables, and colour-coded success/error states
-- Secrets loaded from `.env`; nothing sensitive is ever logged
+- Place **MARKET** and **LIMIT** orders from the terminal
+- Input is validated *before* anything is sent to Binance
+- A `doctor` command to check your keys and connection before trading
+- REQUEST / RESPONSE logs with the execution time of each order
+- Readable terminal output using [Rich](https://github.com/Textualize/rich) (panels, tables, colours)
+- Keys are read from a `.env` file and never printed to the console or logs
 
 ## Architecture
 
-The bot is layered so each piece has one job and can be tested in isolation:
+I kept the project layered so each module has one job:
 
-```
-CLI (Typer + Rich)
-   │  parses args, renders output
-   ▼
-Validation  ──►  Order Service  ──►  Binance Client
-   │                  │                    │
- rejects bad     builds the API      thin wrapper around
- input early     call, logs, times   python-binance
-```
+- The **CLI** (`cli.py`) handles everything the user sees — parsing arguments and
+  printing output. It doesn't know anything about Binance.
+- **Validation** checks the order locally and rejects bad input early.
+- The **OrderService** holds the actual order logic: build the API call, time it,
+  and log the request and response.
+- The **BinanceClient** is a thin wrapper and the only place that touches the SDK.
 
-- **CLI** never talks to Binance directly — it only orchestrates and renders.
-- **Order Service** holds the business logic and owns the request/response logging.
-- **Binance Client** is a thin wrapper so the SDK stays in one place and errors
-  are translated into the bot's own exception types.
+The nice thing about this split is that if the SDK changes, I only edit one file,
+and I can test the service without hitting the network.
+
+```mermaid
+flowchart TD
+    User([User]) --> CLI["CLI (Typer + Rich)"]
+    CLI --> Validation["Validation"]
+    Validation --> Service["OrderService"]
+    Service --> Client["BinanceClient (SDK wrapper)"]
+    Client --> API["Binance Demo Trading API"]
+```
 
 ## Project Structure
 
@@ -47,21 +53,23 @@ Validation  ──►  Order Service  ──►  Binance Client
 trading-bot/
 ├── bot/
 │   ├── client.py       # Wrapper around python-binance (ping, server time, client)
-│   ├── config.py       # Loads and validates settings from .env
-│   ├── exceptions.py   # Exception hierarchy (BotError and friends)
-│   ├── logger.py       # Shared logging config (console + file)
+│   ├── config.py       # Loads and checks the .env variables
+│   ├── exceptions.py   # Small exception hierarchy (BotError and friends)
+│   ├── logger.py       # Logging setup (console + file)
 │   ├── models.py       # OrderRequest / OrderResponse (pydantic)
-│   ├── orders.py       # Order placement + REQUEST/RESPONSE logging
+│   ├── orders.py       # Order logic + REQUEST/RESPONSE logging
 │   └── validators.py   # Order validation rules
-├── logs/               # Rotating log output (trading_bot.log)
-├── cli.py              # Typer entry point (doctor, order)
+├── tests/
+│   └── test_validators.py
+├── logs/               # trading_bot.log is written here
+├── cli.py              # Entry point (doctor, order)
 ├── requirements.txt
 └── README.md
 ```
 
 ## Installation
 
-Requires Python 3.11+.
+You'll need Python 3.11 or newer.
 
 ```bash
 git clone <your-repo-url>
@@ -75,16 +83,23 @@ pip install -r requirements.txt
 
 ## Configuration (.env)
 
-Create a `.env` file in the project root with your Testnet API credentials
-(generate them at <https://testnet.binancefuture.com>):
+The bot reads your Binance Demo Trading API keys from a `.env` file in the project
+root. There's a `.env.example` you can copy:
+
+```bash
+cp .env.example .env
+```
 
 ```env
 BINANCE_API_KEY=your_testnet_api_key
 BINANCE_API_SECRET=your_testnet_api_secret
 ```
 
-Both variables are required. The bot fails fast with a clear message if either
-is missing, and neither value is ever written to the logs.
+You can create keys at <https://testnet.binancefuture.com>.
+
+I used environment variables instead of a config file or CLI flags so the secrets
+stay out of the code and out of my shell history. If either key is missing, the
+bot stops with a clear message instead of failing halfway through a request.
 
 ## Usage
 
@@ -92,15 +107,16 @@ is missing, and neither value is ever written to the logs.
 python cli.py --help
 ```
 
-### Doctor command
+### Doctor Command
 
-Checks that config loads and the Testnet is reachable. Run this first.
+Run this first. It confirms the config loads and that the Demo Trading API is
+reachable, so you're not debugging connection problems in the middle of an order.
 
 ```bash
 python cli.py doctor
 ```
 
-### Market order example
+### Market Order Example
 
 ```bash
 python cli.py order \
@@ -110,7 +126,9 @@ python cli.py order \
   --quantity 0.01
 ```
 
-### Limit order example
+### Limit Order Example
+
+A LIMIT order also needs a `--price`:
 
 ```bash
 python cli.py order \
@@ -149,8 +167,8 @@ python cli.py order \
 
 ## Logging
 
-Every order is logged to the console and to `logs/trading_bot.log` in a
-production-style REQUEST / RESPONSE format, with execution time:
+Every order is written to the console and to `logs/trading_bot.log` as a REQUEST
+and RESPONSE block, including how long the call took:
 
 ```
 2026-07-03 03:16:57 | INFO | bot.orders |
@@ -171,37 +189,47 @@ Average Price  : 64990.5
 Execution Time : 142 ms
 ```
 
-Failures log the order context, elapsed time, and the underlying API error —
-enough to triage without opening the code. API keys and secrets are never logged.
+If an order fails, the log records the symbol, side, type, elapsed time, and the
+underlying error — enough to figure out what went wrong without reading the code.
+
+I kept the format human-readable because I'm the one reading it during a demo. A
+real service feeding a log system would probably switch to one JSON object per
+line, but for a single-user CLI this is easier to scan.
 
 ## Design Decisions
 
-- **Thin client wrapper.** All Binance SDK calls live in `client.py`, so swapping
-  or mocking the SDK touches one file.
-- **Validate before the network.** Bad input is rejected locally with specific
-  messages, saving a round trip and giving faster feedback.
-- **One exception hierarchy.** Everything derives from `BotError`, so the CLI has
-  a single `except` and consistent exit codes.
-- **Presentation kept out of logic.** Rich is confined to the CLI layer; the
-  service and client stay plain and testable.
-- **Simple over clever.** No plugin system or config framework — the scope is a
-  focused CLI, and the code reflects that.
+A few choices worth explaining:
+
+| Decision | Why |
+| --- | --- |
+| **Validate before calling the API** | Bad input (empty symbol, missing price on a LIMIT order) is caught locally, so I save a round trip and give faster feedback. |
+| **One `BinanceClient` wrapper** | All SDK calls live in a single file, so mocking it in tests or swapping the SDK only touches one place. |
+| **Keys in `.env`** | Secrets stay out of the source code and out of shell history, and the config fails fast if a key is missing. |
+| **Rich for output** | I wanted the tables and status messages to be readable without hand-formatting strings, and Rich handles that with very little code. |
+| **One exception type (`BotError`)** | Every error inherits from it, so the CLI has a single `except` and a consistent exit code. |
+
+## Known Limitations
+
+- Prices and quantities use `float` for simplicity. `Decimal` would be the better
+  choice for real trading to avoid floating-point rounding.
+- Only MARKET and LIMIT orders are supported.
+- Built and tested against Binance **Demo Trading**, not live trading.
+- No retry logic — a failed request is reported, not retried.
 
 ## Future Improvements
 
-- Additional order types (stop-limit, take-profit)
-- Cancel and query-order commands
-- Account balance / open-positions view
-- Config flag to target live Futures vs. Testnet
-- Test suite around validators, order service, and response parsing
+- More order types (stop-limit, take-profit)
+- Commands to cancel or query existing orders
+- A view for account balance and open positions
+- Wider test coverage (order service and client, not just validators)
 
 ## Requirements
 
 - Python 3.11+
-- A Binance Futures **Testnet** account and API keys
-- Dependencies: `python-binance`, `typer`, `rich`, `pydantic`, `python-dotenv`
-  (see `requirements.txt`)
+- A Binance Futures **Demo Trading** account and API keys
+- Dependencies (see `requirements.txt`): `python-binance`, `typer`, `rich`,
+  `pydantic`, `python-dotenv`, and `pytest` for tests
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).

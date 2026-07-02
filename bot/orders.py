@@ -2,6 +2,7 @@
 
 import time
 
+import requests
 from binance.exceptions import BinanceAPIException, BinanceRequestException
 
 from bot.client import BinanceClient
@@ -73,7 +74,7 @@ class OrderService:
                 )
             else:
                 raise OrderError("Unsupported order type")
-        except (BinanceAPIException, BinanceRequestException) as error:
+        except (BinanceAPIException, BinanceRequestException, requests.exceptions.RequestException) as error:
             elapsed_ms = (time.perf_counter() - start) * 1000
             logger.error(
                 "Order failed for %s %s %s after %.0f ms: %s",
@@ -86,7 +87,11 @@ class OrderService:
             raise OrderError(f"Failed to place order: {error}") from error
 
         elapsed_ms = (time.perf_counter() - start) * 1000
-        parsed = self._to_response(response)
+        try:
+            parsed = self._to_response(response)
+        except (KeyError, ValueError, TypeError) as error:
+            logger.error("Could not parse order response: %s", error)
+            raise OrderError(f"Unexpected order response: {error}") from error
         logger.info("%s", _format_response(parsed, elapsed_ms))
         return parsed
 
